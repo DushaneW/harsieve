@@ -14,6 +14,8 @@
   instead of failing; the audit counts them as `skipped_entries`.
 - `summary` reports status classes, origin and endpoint counts, p50, max and
   capture span, and has `--format text`.
+- `summary` includes `skipped_entries`, so a summary taken with
+  `--skip-unsupported-urls` says how much it left out.
 - More MIME types are kept: GIF, AVIF, icons, WOFF/TTF/OTF, XML, wasm, PDF,
   event streams and basic audio/video.
 

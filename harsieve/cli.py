@@ -62,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         document = load(args.input)
         clean, audit = sanitize(document, skip_unsupported=args.skip_unsupported_urls)
         stats = summary(clean)
+        if args.command == "summary":
+            stats["skipped_entries"] = audit["skipped_entries"]
         if args.command == "summary" and args.format == "text":
             print(_text(stats))
         elif args.command == "summary":
