@@ -115,8 +115,10 @@ def _url(value: object) -> tuple[str, str, str]:
         if parsed.scheme not in {"http", "https", "ws", "wss"} or not parsed.hostname:
             raise ValueError
         port = parsed.port
-        origin = f"{parsed.scheme}://{parsed.hostname.lower()}:{port if port is not None else (443 if parsed.scheme in {'https', 'wss'} else 80)}"
-        return parsed.scheme, origin, parsed.path or "/"
+        if port is None:
+            port = 443 if parsed.scheme in {"https", "wss"} else 80
+        # urlsplit already lowercases hostname
+        return parsed.scheme, f"{parsed.scheme}://{parsed.hostname}:{port}", parsed.path or "/"
     except ValueError as exc:
         raise HarError("only absolute HTTP(S) and WS(S) request URLs are supported") from exc
 
