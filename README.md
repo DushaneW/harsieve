@@ -97,7 +97,7 @@ or response data.
 - Linting and formatting with Ruff; CI covers multiple Python versions and OSes.
 - HTML rendering consumes only the sanitized representation.
 
-See [architecture](docs/architecture.md), [verification](docs/verification.md) and
+See [architecture](docs/architecture.md) and
 [limitations](docs/privacy.md#limits). This is an initial implementation, not an
 independently audited privacy product.
 
