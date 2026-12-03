@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -34,6 +35,9 @@ MIMES = frozenset(
 )
 TIMINGS = ("blocked", "dns", "connect", "send", "wait", "receive", "ssl")
 EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
+# HAR producers differ in fraction digits and offset style ("Z", "+01:00", "+0100").
+# Python 3.10's fromisoformat accepts only its own output, so normalise first.
+STAMP = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})")
 
 
 class HarError(ValueError):
@@ -65,12 +69,13 @@ def _size(value: object) -> int:
 
 
 def _stamp(value: object) -> datetime:
-    if not isinstance(value, str) or len(value) > 40:
+    match = STAMP.fullmatch(value) if isinstance(value, str) and len(value) <= 40 else None
+    if not match:
         raise HarError("startedDateTime must be an ISO timestamp with a timezone")
+    whole, fraction, offset = match.groups()
+    offset = "+00:00" if offset == "Z" else f"{offset[:3]}:{offset[-2:]}"
     try:
-        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if stamp.tzinfo is None:
-            raise ValueError
+        stamp = datetime.fromisoformat(f"{whole}.{(fraction or '').ljust(6, '0')[:6]}{offset}")
         return stamp.astimezone(timezone.utc)
     except (ValueError, OverflowError) as exc:
         raise HarError("startedDateTime must be an ISO timestamp with a timezone") from exc

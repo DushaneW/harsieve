@@ -201,6 +201,21 @@ class SanitizerTests(unittest.TestCase):
                 with self.assertRaises(HarError):
                     sanitize(self.raw)
 
+    def test_timestamp_formats_from_different_producers(self):
+        for stamp in (
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00.0000000Z",
+            "2026-01-01T01:00:00.0+01:00",
+            "2026-01-01T01:00:00+0100",
+            "2025-12-31T19:00:00.000-05:00",
+        ):
+            with self.subTest(stamp=stamp):
+                self.raw["log"]["entries"][0]["startedDateTime"] = stamp
+                clean, _ = sanitize(self.raw)
+                self.assertEqual(
+                    clean["log"]["entries"][1]["startedDateTime"], "2000-01-01T00:00:00.115Z"
+                )
+
     def test_invalid_urls_do_not_echo_values(self):
         for url in (
             "data:SECRET",
