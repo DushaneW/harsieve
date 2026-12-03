@@ -12,15 +12,6 @@ the destination must not exist, even if it is empty. Input is never modified.
 With the optional gate, a successful write is followed by exit 1 if any recorded
 HTTP status is 400–599. Status 0 is shown separately, not treated as an HTTP error.
 
-## demo
-
-~~~sh
-harsieve demo -o NEW_DIRECTORY
-~~~
-
-Uses a built-in synthetic fixture. No real capture is needed. The demo intentionally
-contains fake secrets, failures and repeated endpoints to exercise the projection.
-
 ## summary
 
 ~~~sh

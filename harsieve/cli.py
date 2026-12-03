@@ -9,7 +9,6 @@ from pathlib import Path
 
 from . import __version__
 from .core import HarError, sanitize
-from .demo import capture
 from .io import load, write_bundle
 from .report import render, summary
 
@@ -32,8 +31,6 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="write bundle, then exit 1 on HTTP 400–599",
     )
-    demo = commands.add_parser("demo", help="create a bundle from built-in synthetic traffic")
-    demo.add_argument("-o", "--output", required=True, type=Path)
     inspect = commands.add_parser("summary", help="print aggregate JSON; no original strings")
     inspect.add_argument("input", type=Path)
     return root
@@ -42,7 +39,7 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
-        document = capture() if args.command == "demo" else load(args.input)
+        document = load(args.input)
         clean, audit = sanitize(document)
         stats = summary(clean)
         if args.command == "summary":

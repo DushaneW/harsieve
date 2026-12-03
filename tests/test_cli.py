@@ -40,10 +40,6 @@ class CliTests(unittest.TestCase):
             self.assertNotIn("FIXTURE_SECRET", p.read_text(encoding="utf-8"))
         self.assertNotIn(str(self.source), out + err)
 
-    def test_demo(self):
-        code, _, err = self.run_cli(["demo", "-o", str(self.root / "demo")])
-        self.assertEqual(code, 0, err)
-
     def test_summary_json(self):
         code, out, err = self.run_cli(["summary", str(self.source)])
         self.assertEqual(code, 0, err)

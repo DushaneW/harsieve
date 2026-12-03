@@ -9,7 +9,6 @@ dist/
 htmlcov/
 *.har
 !tests/data/*.har
-demo-bundle/
 share-bundle/
 .env
 .DS_Store

@@ -7,7 +7,7 @@
 Turn a private HAR capture into a **pseudonymized debugging bundle**.<br>
 Offline CLI · Zero runtime dependencies · Python 3.10+ · MIT
 
-[Try the demo](#try-it-in-30-seconds) · [Privacy contract](docs/privacy.md) · [CLI reference](docs/cli.md) · [Contributing](CONTRIBUTING.md)
+[Privacy contract](docs/privacy.md) · [CLI reference](docs/cli.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -20,18 +20,8 @@ internal hostname.
 HARSieve rebuilds a metadata-only HAR from a strict allowlist, then adds a
 self-contained HTML waterfall and an audit summary. **It never uploads a capture.**
 
-## Try it in 30 seconds
+## Install
 
-From the extracted project folder or a checkout:
-
-~~~sh
-python -m harsieve demo -o demo-bundle
-~~~
-
-Open **demo-bundle/report.html**. No package installation or browser server required.
-The demo uses fake data and includes two HTTP errors to explore.
-
-To install the CLI from source:
 
 ~~~sh
 python -m pip install .
