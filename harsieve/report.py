@@ -99,6 +99,8 @@ def render(clean: dict, audit: dict) -> str:
         for title, value, note in cards
     )
     policy = "".join(f"<li>{html.escape(line)}</li>" for line in audit["policy"])
+    skipped = audit["skipped_entries"]
+    skipped_html = f"<div><dt>SKIPPED ENTRIES</dt><dd>{skipped}</dd></div>" if skipped else ""
     css = files("harsieve").joinpath("report.css").read_text(encoding="utf-8")
     js = files("harsieve").joinpath("report.js").read_text(encoding="utf-8")
     return f"""<!doctype html>
@@ -122,6 +124,7 @@ def render(clean: dict, audit: dict) -> str:
       <div><dt>ORIGINS</dt><dd>{audit["origins_aliased"]}</dd></div>
       <div><dt>PATHS</dt><dd>{audit["paths_aliased"]}</dd></div>
       <div><dt>EXTERNAL RESOURCES</dt><dd>NONE</dd></div>
+      {skipped_html}
     </dl>
   </aside>
 </section>

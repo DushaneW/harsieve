@@ -280,6 +280,13 @@ class SanitizerTests(unittest.TestCase):
             clean["log"]["entries"][0]["request"]["url"], "https://host-001.invalid/path-001"
         )
 
+    def test_report_shows_skipped_entries_only_when_any(self):
+        self.assertNotIn("SKIPPED ENTRIES", render(*sanitize(self.raw)))
+        self.raw["log"]["entries"][0]["request"]["url"] = "data:image/png;base64,SECRET"
+        report = render(*sanitize(self.raw, skip_unsupported=True))
+        self.assertIn("<dt>SKIPPED ENTRIES</dt><dd>1</dd>", report)
+        self.assertNotIn("SECRET", report)
+
     def test_skip_unsupported_still_rejects_malformed_http_urls(self):
         self.raw["log"]["entries"][0]["request"]["url"] = "https://[SECRET"
         with self.assertRaises(HarError):
