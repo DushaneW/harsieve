@@ -78,11 +78,10 @@ def load(path: Path) -> object:
 
 
 def write_bundle(destination: Path, files: dict[str, str]) -> None:
-    """Create a new directory exclusively; refuse all existing destinations.
+    """Write files into a directory that must not exist yet.
 
-    Completed files are individually fsynced. On ordinary write failure remove
-    files created by this function. A process/power interruption can still leave
-    a partial directory; no transactional filesystem guarantee is claimed.
+    On an I/O error the files written so far and the directory are removed. A
+    crash or power loss mid-write can still leave a partial directory.
     """
     if any(Path(name).name != name or name in {"", ".", ".."} for name in files):
         raise HarError("bundle file names must be plain names")
