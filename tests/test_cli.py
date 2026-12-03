@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from fixtures import capture
 
-from harsieve.cli import main
+from harsieve.cli import main, parser
 from harsieve.core import HarError
 from harsieve.io import load, write_bundle
 
@@ -39,6 +39,9 @@ class CliTests(unittest.TestCase):
         for p in output.iterdir():
             self.assertNotIn("FIXTURE_SECRET", p.read_text(encoding="utf-8"))
         self.assertNotIn(str(self.source), out + err)
+
+    def test_usage_names_the_command(self):
+        self.assertTrue(parser().format_usage().startswith("usage: harsieve "))
 
     def test_summary_json(self):
         code, out, err = self.run_cli(["summary", str(self.source)])

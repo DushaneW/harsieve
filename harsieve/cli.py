@@ -15,7 +15,7 @@ from .report import render, summary
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(
-        description="Local HAR privacy projection and debugging reports."
+        prog="harsieve", description="Local HAR privacy projection and debugging reports."
     )
     root.add_argument("--version", action="version", version=f"HARSieve {__version__}")
     commands = root.add_subparsers(dest="command", required=True)
