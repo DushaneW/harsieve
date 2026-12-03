@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -13,31 +14,62 @@ MAX_DURATION_MS = 31_536_000_000  # One year: reject pathological timing values.
 METHODS = frozenset(
     {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"}
 )
-VERSIONS = frozenset(
-    {"HTTP/1.0", "HTTP/1.1", "HTTP/2", "HTTP/2.0", "HTTP/3", "HTTP/3.0", "h2", "h3"}
-)
+# Chrome writes ALPN ids ("http/1.1", "h2"), Firefox "HTTP/2"; keys are lowercase.
+VERSIONS = {
+    "http/1.0": "HTTP/1.0",
+    "http/1.1": "HTTP/1.1",
+    "http/2": "HTTP/2",
+    "http/2.0": "HTTP/2",
+    "h2": "HTTP/2",
+    "http/3": "HTTP/3",
+    "http/3.0": "HTTP/3",
+    "h3": "HTTP/3",
+}
 MIMES = frozenset(
     {
         "text/html",
         "text/css",
         "text/plain",
+        "text/xml",
+        "text/event-stream",
         "application/json",
+        "application/manifest+json",
+        "application/xml",
         "application/javascript",
         "text/javascript",
+        "application/wasm",
+        "application/pdf",
         "image/png",
         "image/jpeg",
+        "image/gif",
         "image/webp",
+        "image/avif",
         "image/svg+xml",
+        "image/x-icon",
+        "image/vnd.microsoft.icon",
+        "font/woff",
         "font/woff2",
+        "font/ttf",
+        "font/otf",
+        "video/mp4",
+        "video/webm",
+        "audio/mpeg",
         "application/octet-stream",
     }
 )
 TIMINGS = ("blocked", "dns", "connect", "send", "wait", "receive", "ssl")
 EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
+# HAR producers differ in fraction digits and offset style ("Z", "+01:00", "+0100").
+# Python 3.10's fromisoformat accepts only its own output, so normalise first.
+STAMP = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})")
 
 
 class HarError(ValueError):
     """An input is unsupported or invalid; messages never include raw values."""
+
+
+class UnsupportedScheme(HarError):
+    """A request URL uses a scheme such as data: or blob: that has no origin to alias."""
 
 
 def _object(value: object, label: str) -> dict:
@@ -65,12 +97,13 @@ def _size(value: object) -> int:
 
 
 def _stamp(value: object) -> datetime:
-    if not isinstance(value, str) or len(value) > 40:
+    match = STAMP.fullmatch(value) if isinstance(value, str) and len(value) <= 40 else None
+    if not match:
         raise HarError("startedDateTime must be an ISO timestamp with a timezone")
+    whole, fraction, offset = match.groups()
+    offset = "+00:00" if offset == "Z" else f"{offset[:3]}:{offset[-2:]}"
     try:
-        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if stamp.tzinfo is None:
-            raise ValueError
+        stamp = datetime.fromisoformat(f"{whole}.{(fraction or '').ljust(6, '0')[:6]}{offset}")
         return stamp.astimezone(timezone.utc)
     except (ValueError, OverflowError) as exc:
         raise HarError("startedDateTime must be an ISO timestamp with a timezone") from exc
@@ -83,25 +116,41 @@ def _url(value: object) -> tuple[str, str, str]:
         raise HarError("request URL contains control characters")
     try:
         parsed = urlsplit(value)
-        if parsed.scheme not in {"http", "https", "ws", "wss"} or not parsed.hostname:
-            raise ValueError
-        port = parsed.port
-        origin = f"{parsed.scheme}://{parsed.hostname.lower()}:{port if port is not None else (443 if parsed.scheme in {'https', 'wss'} else 80)}"
-        return parsed.scheme, origin, parsed.path or "/"
     except ValueError as exc:
         raise HarError("only absolute HTTP(S) and WS(S) request URLs are supported") from exc
+    if parsed.scheme and parsed.scheme not in {"http", "https", "ws", "wss"}:
+        raise UnsupportedScheme("only HTTP(S) and WS(S) request URLs are supported")
+    try:
+        if not parsed.scheme or not parsed.hostname:
+            raise ValueError
+        port = parsed.port
+        if port is None:
+            port = 443 if parsed.scheme in {"https", "wss"} else 80
+        # urlsplit already lowercases hostname
+        return parsed.scheme, f"{parsed.scheme}://{parsed.hostname}:{port}", parsed.path or "/"
+    except ValueError as exc:
+        raise HarError("only absolute HTTP(S) and WS(S) request URLs are supported") from exc
+
+
+def _version(side: dict) -> str:
+    candidate = side.get("httpVersion")
+    if not isinstance(candidate, str):
+        return "HTTP/1.1"
+    return VERSIONS.get(candidate.lower(), "HTTP/1.1")
 
 
 def _listed_length(value: object) -> int:
     return len(value) if isinstance(value, list) else 0
 
 
-def sanitize(document: object) -> tuple[dict, dict]:
+def sanitize(document: object, *, skip_unsupported: bool = False) -> tuple[dict, dict]:
     """Return a fresh privacy-profile HAR and aggregate audit; never mutate input.
 
     Every free-form field is removed or converted to a closed vocabulary. Origin
     and complete path aliases preserve equality within this capture only. Timing,
     sizes, status codes, methods and traffic shape remain observable metadata.
+    With skip_unsupported, entries whose URL scheme is not HTTP(S)/WS(S) are
+    dropped and counted instead of failing the whole capture.
     """
     root = _object(document, "HAR")
     log = _object(root.get("log"), "log")
@@ -111,20 +160,28 @@ def sanitize(document: object) -> tuple[dict, dict]:
     if not isinstance(entries, list) or len(entries) > MAX_ENTRIES:
         raise HarError("entries must be an array of at most 100000 requests")
     validated = []
+    skipped = 0
     for item in entries:
         entry = _object(item, "entry")
-        validated.append((entry, _stamp(entry.get("startedDateTime"))))
-    first = min((stamp for _, stamp in validated), default=EPOCH)
+        stamp = _stamp(entry.get("startedDateTime"))
+        request = _object(entry.get("request"), "request")
+        try:
+            url = _url(request.get("url"))
+        except UnsupportedScheme:
+            if not skip_unsupported:
+                raise
+            skipped += 1
+            continue
+        validated.append((entry, request, stamp, url))
+    first = min((stamp for _, _, stamp, _ in validated), default=EPOCH)
     origins: dict[str, int] = {}
     paths: dict[tuple[str, str], int] = {}
     counts = dict(headers=0, cookies=0, query_parameters=0, request_bodies=0, response_bodies=0)
     clean = []
-    for entry, stamp in validated:
-        request = _object(entry.get("request"), "request")
+    for entry, request, stamp, (scheme, origin, path) in validated:
         response = _object(entry.get("response"), "response")
         content = _object(response.get("content"), "content")
         timings = _object(entry.get("timings"), "timings")
-        scheme, origin, path = _url(request.get("url"))
         origins.setdefault(origin, len(origins) + 1)
         paths.setdefault((origin, path), len(paths) + 1)
         safe_url = f"{scheme}://host-{origins[origin]:03d}.invalid/path-{paths[origin, path]:03d}"
@@ -157,10 +214,6 @@ def sanitize(document: object) -> tuple[dict, dict]:
         counts["request_bodies"] += int("postData" in request)
         counts["response_bodies"] += int("text" in content)
 
-        def version(side: dict) -> str:
-            candidate = side.get("httpVersion")
-            return candidate if isinstance(candidate, str) and candidate in VERSIONS else "HTTP/1.1"
-
         clean.append(
             {
                 "startedDateTime": (EPOCH + timedelta(milliseconds=offset))
@@ -170,7 +223,7 @@ def sanitize(document: object) -> tuple[dict, dict]:
                 "request": {
                     "method": safe_method,
                     "url": safe_url,
-                    "httpVersion": version(request),
+                    "httpVersion": _version(request),
                     "cookies": [],
                     "headers": [],
                     "queryString": [],
@@ -180,7 +233,7 @@ def sanitize(document: object) -> tuple[dict, dict]:
                 "response": {
                     "status": status,
                     "statusText": "",
-                    "httpVersion": version(response),
+                    "httpVersion": _version(response),
                     "cookies": [],
                     "headers": [],
                     "redirectURL": "",
@@ -206,6 +259,7 @@ def sanitize(document: object) -> tuple[dict, dict]:
         "profile": "metadata-only-v1",
         "tool_version": __version__,
         "requests": len(clean),
+        "skipped_entries": skipped,
         "origins_aliased": len(origins),
         "paths_aliased": len(paths),
         "removed": counts,

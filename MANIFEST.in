@@ -1,6 +1,6 @@
 include LICENSE README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md requirements-dev.txt
 recursive-include harsieve *.css *.js
-recursive-include tests *.py
-recursive-include docs *.md *.png
-recursive-include .github *.yml CODEOWNERS *.md
+recursive-include tests *.py *.har
+recursive-include docs *.md
+recursive-include .github *.yml
 global-exclude __pycache__ *.py[cod]

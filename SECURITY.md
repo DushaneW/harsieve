@@ -1,12 +1,10 @@
 # Security
 
-This is an initial implementation, not an independently audited sanitizer.
-See docs/privacy.md for the precise retention policy and threat boundaries.
+If you find a way to get original capture data into a bundle, report it through
+GitHub's private vulnerability reporting for this repository rather than a
+public issue. If that option is not available, open an issue asking for a
+contact without describing the problem. Include a synthetic HAR that
+reproduces it, never a real one.
 
-Use GitHub private vulnerability reporting when enabled. If unavailable, open
-an issue requesting a private contact channel without exploit details or sensitive
-data. Do not attach real HAR captures to public issues. Use synthetic canaries
-and minimal reproductions instead.
-
-Only the current development line is maintained. There is no guaranteed response
-time or published security-support lifecycle.
+Only the latest commit on `main` is supported. The retention rules are in
+[docs/privacy.md](docs/privacy.md).

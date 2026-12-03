@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
+import zlib
 from pathlib import Path
 
 from .core import HarError
@@ -23,11 +26,34 @@ def _constant(_value: str) -> None:
     raise HarError("non-finite JSON numbers are not supported")
 
 
-def load(path: Path) -> object:
-    """Read at most 64 MiB + one byte, reject ambiguous JSON without echoing it."""
+def _gunzip(data: bytes) -> bytes:
+    """Decompress one gzip member, stopping at the size limit instead of exhausting memory."""
+    inflater = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
     try:
-        with path.open("rb") as stream:
-            data = stream.read(MAX_BYTES + 1)
+        result = inflater.decompress(data, MAX_BYTES + 1)
+    except zlib.error as exc:
+        raise HarError("input is not a valid gzip file") from exc
+    if len(result) <= MAX_BYTES and not inflater.eof:
+        raise HarError("input is not a valid gzip file")
+    return result
+
+
+def _read(path: Path) -> bytes:
+    if str(path) == "-":
+        return sys.stdin.buffer.read(MAX_BYTES + 1)
+    with path.open("rb") as stream:
+        return stream.read(MAX_BYTES + 1)
+
+
+def load(path: Path) -> object:
+    """Read at most 64 MiB, gzip or plain, and reject ambiguous JSON without echoing it.
+
+    A path of "-" reads standard input.
+    """
+    try:
+        data = _read(path)
+        if data[:2] == b"\x1f\x8b":
+            data = _gunzip(data)
         if len(data) > MAX_BYTES:
             raise HarError("input exceeds the 64 MiB limit")
         document = json.loads(
@@ -43,23 +69,20 @@ def load(path: Path) -> object:
             elif isinstance(item, list):
                 stack.extend((value, depth + 1) for value in item)
         return document
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
-        if isinstance(exc, HarError):
-            raise
+    except HarError:
+        raise
+    except (ValueError, RecursionError) as exc:
         raise HarError("input must be valid, bounded-depth UTF-8 JSON") from exc
     except OSError as exc:
         raise HarError("cannot read input file; check path and permissions") from exc
 
 
 def write_bundle(destination: Path, files: dict[str, str]) -> None:
-    """Create a new directory exclusively; refuse all existing destinations.
+    """Write files into a directory that must not exist yet.
 
-    Completed files are individually fsynced. On ordinary write failure remove
-    files created by this function. A process/power interruption can still leave
-    a partial directory; no transactional filesystem guarantee is claimed.
+    On an I/O error the files written so far and the directory are removed. A
+    crash or power loss mid-write can still leave a partial directory.
     """
-    import os
-
     if any(Path(name).name != name or name in {"", ".", ".."} for name in files):
         raise HarError("bundle file names must be plain names")
     try:

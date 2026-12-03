@@ -1,32 +1,28 @@
 # Architecture
 
-The pipeline has one important boundary: the original HAR never reaches the
-report renderer or output serializer.
+The rule the code is built around: the original HAR never reaches the report
+renderer or any output file. Only the object returned by `core.sanitize` does.
 
-1. io.load reads a bounded byte sequence and rejects malformed UTF-8,
-   duplicate JSON keys, non-finite constants and excessive nesting.
-2. core.sanitize validates supported structure and builds a fresh HAR from
-   selected metadata. Aliases are deterministic within each invocation.
-3. report.summary calculates aggregate diagnostics. report.render embeds
-   static CSS/JS and sanitized rows into a standalone document.
-4. io.write_bundle exclusively creates a new directory and writes the three
-   artifacts. Rendering completes before the directory is created.
-5. cli.main handles commands and stable exit codes; capture errors do not echo
-   source values or paths.
+1. `io.load` reads at most 64 MiB, decodes UTF-8 and parses JSON, rejecting
+   duplicate keys, `NaN`/`Infinity` and nesting deeper than 64 levels.
+2. `core.sanitize` validates the parts of the HAR it uses and builds a new HAR
+   from those fields only. Nothing is copied from the input wholesale, so an
+   unknown field cannot leak through.
+3. `report.summary` computes the aggregate numbers; `report.render` builds the
+   HTML from the sanitized HAR with the CSS and JS from the package inlined.
+4. `io.write_bundle` creates the output directory (it must not exist) and
+   writes the three files. Everything is rendered before the directory is
+   created, so validation errors leave nothing behind.
+5. `cli.main` maps errors to exit code 2. Error messages describe the problem
+   without quoting input values or paths.
 
-The standard library handles JSON, URL parsing, timestamps and argument parsing.
-There are no runtime dependency packages or network clients. The urllib import
-is urllib.parse only; it does not make requests.
+Aliases are sequential counters, not hashes, so they carry no information about
+the original value.
 
-Tests verify both public transformations and end-to-end CLI behavior. Fixtures
-are synthetic and deliberately contain recognizable private-data canaries.
-Aliases are sequential, not secret-value hashes.
+The report escapes every string it prints, although the strings it receives are
+already limited to aliases and fixed vocabularies. Its CSP blocks network
+access and external resources.
 
-The report uses escaped text, closed-vocabulary labels and numeric chart values.
-It never interpolates an original URL, header or body. Its content-security policy
-disables connections and external resource loading; static embedded scripts and
-styles enable offline filtering. It does not turn CSP into an anonymity claim.
-
-The chosen tradeoff is strict metadata projection over configurable redaction.
-Adding a future retained field requires a review of the privacy contract and a
-regression test. Feature requests to preserve content change the security boundary.
+Retaining a new field changes what users can safely share. Any such change
+needs an update to [privacy.md](privacy.md) and a test that a canary in that
+field does not survive where it should not.

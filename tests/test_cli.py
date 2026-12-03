@@ -1,14 +1,17 @@
 import contextlib
+import gzip
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from harsieve.cli import main
+from fixtures import capture
+
+from harsieve.cli import main, parser
 from harsieve.core import HarError
-from harsieve.demo import capture
 from harsieve.io import load, write_bundle
 
 
@@ -36,17 +39,42 @@ class CliTests(unittest.TestCase):
             {p.name for p in output.iterdir()}, {"capture.har", "audit.json", "report.html"}
         )
         for p in output.iterdir():
-            self.assertNotIn("DEMO_SECRET", p.read_text(encoding="utf-8"))
+            self.assertNotIn("FIXTURE_SECRET", p.read_text(encoding="utf-8"))
         self.assertNotIn(str(self.source), out + err)
 
-    def test_demo(self):
-        code, _, err = self.run_cli(["demo", "-o", str(self.root / "demo")])
-        self.assertEqual(code, 0, err)
+    def test_usage_names_the_command(self):
+        self.assertTrue(parser().format_usage().startswith("usage: harsieve "))
 
     def test_summary_json(self):
         code, out, err = self.run_cli(["summary", str(self.source)])
         self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out)["requests"], 12)
+        self.assertEqual(json.loads(out)["requests"], 6)
+
+    def test_summary_text(self):
+        code, out, err = self.run_cli(["summary", str(self.source), "--format", "text"])
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        self.assertEqual(lines[0].split(), ["requests", "6"])
+        self.assertIn("status classes          2xx 3, 5xx 2, none 1", lines)
+
+    def test_summary_from_stdin(self):
+        stdin = io.TextIOWrapper(io.BytesIO(gzip.compress(self.source.read_bytes())))
+        with patch("sys.stdin", stdin):
+            code, out, err = self.run_cli(["summary", "-"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["requests"], 6)
+
+    def test_unsupported_scheme_error_names_the_flag(self):
+        raw = capture()
+        raw["log"]["entries"][0]["request"]["url"] = "blob:https://SECRET.example/1"
+        self.source.write_text(json.dumps(raw))
+        code, out, err = self.run_cli(["summary", str(self.source)])
+        self.assertEqual(code, 2)
+        self.assertIn("--skip-unsupported-urls", err)
+        self.assertNotIn("SECRET", out + err)
+        code, out, err = self.run_cli(["summary", str(self.source), "--skip-unsupported-urls"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["requests"], 5)
 
     def test_fail_on_http_errors_writes_bundle(self):
         output = self.root / "bundle"
@@ -55,6 +83,15 @@ class CliTests(unittest.TestCase):
         )
         self.assertEqual(code, 1)
         self.assertTrue((output / "report.html").exists())
+
+    def test_status_zero_does_not_trip_http_error_gate(self):
+        raw = capture()
+        raw["log"]["entries"] = [e for e in raw["log"]["entries"] if e["response"]["status"] < 400]
+        self.source.write_text(json.dumps(raw))
+        code, _, err = self.run_cli(
+            ["clean", str(self.source), "-o", str(self.root / "bundle"), "--fail-on-http-errors"]
+        )
+        self.assertEqual(code, 0, err)
 
     def test_existing_directory_never_overwritten(self):
         output = self.root / "existing"
@@ -97,7 +134,23 @@ class CliTests(unittest.TestCase):
 
     def test_utf8_bom_accepted(self):
         self.source.write_bytes(b"\xef\xbb\xbf" + json.dumps(capture()).encode())
-        self.assertEqual(len(load(self.source)["log"]["entries"]), 12)
+        self.assertEqual(len(load(self.source)["log"]["entries"]), 6)
+
+    def test_gzip_input(self):
+        compressed = self.root / "source.har.gz"
+        compressed.write_bytes(gzip.compress(self.source.read_bytes()))
+        self.assertEqual(load(compressed), load(self.source))
+
+    def test_truncated_gzip_rejected(self):
+        self.source.write_bytes(gzip.compress(self.source.read_bytes())[:-20])
+        with self.assertRaises(HarError):
+            load(self.source)
+
+    def test_gzip_size_limit_applies_to_decompressed_data(self):
+        self.source.write_bytes(gzip.compress(b" " * 1000))
+        with patch("harsieve.io.MAX_BYTES", 100), self.assertRaises(HarError) as caught:
+            load(self.source)
+        self.assertIn("limit", str(caught.exception))
 
     def test_invalid_utf8_rejected(self):
         self.source.write_bytes(b"\xff")
@@ -115,8 +168,6 @@ class CliTests(unittest.TestCase):
         self.assertFalse(output.exists())
 
     def test_new_directory_permissions_posix(self):
-        import os
-
         if os.name == "nt":
             self.skipTest("POSIX permission bits")
         output = self.root / "mode"

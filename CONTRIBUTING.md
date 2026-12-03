@@ -1,16 +1,10 @@
 # Contributing
 
-Start with a focused issue or pull request. Use only synthetic captures in public
-reports. Never attach real authentication headers, cookies or customer payloads.
+Never attach a real HAR file to an issue or pull request. Build a synthetic
+reproduction instead; `tests/data/sample.har` is a starting point.
 
-Install requirements-dev.txt, then run unittest, Ruff checks and Ruff formatting
-as shown in README.md. New behavior must include a regression case; privacy
-changes also require a docs/privacy.md update.
+Before sending a change, run the commands from the Development section of the
+README. New behaviour needs a test. Anything that changes what ends up in the
+output also needs a matching update to `docs/privacy.md`.
 
-Keep the core transformation pure and return new objects. Do not forward unknown
-fields, add raw data to diagnostics or introduce network calls. Any addition to
-retained metadata needs explicit review.
-
-Prefer small, cohesive changes over framework migrations. Package dependencies
-used for development are separate from the zero-dependency runtime contract.
-Describe the problem, resulting behavior and commands actually run in your PR.
+The runtime has no dependencies and makes no network calls; keep it that way.

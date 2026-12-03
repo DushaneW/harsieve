@@ -8,7 +8,7 @@ dist/
 .coverage
 htmlcov/
 *.har
-demo-bundle/
+!tests/data/*.har
 share-bundle/
 .env
 .DS_Store

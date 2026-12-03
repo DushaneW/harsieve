@@ -2,8 +2,9 @@ import copy
 import json
 import unittest
 
-from harsieve.core import HarError, sanitize
-from harsieve.demo import capture
+from fixtures import capture
+
+from harsieve.core import HarError, UnsupportedScheme, sanitize
 from harsieve.report import render, summary
 
 
@@ -11,14 +12,14 @@ class SanitizerTests(unittest.TestCase):
     def setUp(self):
         self.raw = capture()
 
-    def test_removes_every_demo_canary_from_all_outputs(self):
+    def test_removes_every_fixture_canary_from_all_outputs(self):
         clean, audit = sanitize(self.raw)
         output = json.dumps(clean) + json.dumps(audit) + render(clean, audit)
         for private in (
-            "DEMO_SECRET",
+            "FIXTURE_SECRET",
             "private.example",
             "metrics.example",
-            "private-user",
+            "dashboard",
             "192.0.2.42",
             "2026-01-01",
         ):
@@ -67,7 +68,7 @@ class SanitizerTests(unittest.TestCase):
     def test_aliases_preserve_endpoint_equality(self):
         clean, _ = sanitize(self.raw)
         urls = [e["request"]["url"] for e in clean["log"]["entries"]]
-        self.assertEqual(urls[4], urls[5])
+        self.assertEqual(urls[2], urls[3])
         self.assertNotEqual(urls[0], urls[1])
 
     def test_origin_aliases_distinguish_ports_and_schemes(self):
@@ -100,7 +101,7 @@ class SanitizerTests(unittest.TestCase):
         clean, _ = sanitize(self.raw)
         stamps = [e["startedDateTime"] for e in clean["log"]["entries"]]
         self.assertTrue(stamps[-1].startswith("2000-01-01T00:00:00.000"))
-        self.assertTrue(stamps[0].startswith("2000-01-01T00:00:01.265"))
+        self.assertTrue(stamps[0].startswith("2000-01-01T00:00:00.575"))
 
     def test_methods_mimes_versions_use_closed_vocabulary(self):
         e = self.raw["log"]["entries"][0]
@@ -113,6 +114,26 @@ class SanitizerTests(unittest.TestCase):
         self.assertEqual(out["request"]["httpVersion"], "HTTP/1.1")
         self.assertEqual(out["response"]["content"]["mimeType"], "application/octet-stream")
         self.assertNotIn("SECRET", json.dumps(clean))
+
+    def test_http_versions_normalised(self):
+        for raw, expected in (
+            ("http/1.0", "HTTP/1.0"),
+            ("http/1.1", "HTTP/1.1"),
+            ("h2", "HTTP/2"),
+            ("HTTP/2.0", "HTTP/2"),
+            ("h3", "HTTP/3"),
+        ):
+            with self.subTest(raw=raw):
+                self.raw["log"]["entries"][0]["request"]["httpVersion"] = raw
+                entry = sanitize(self.raw)[0]["log"]["entries"][0]
+                self.assertEqual(entry["request"]["httpVersion"], expected)
+
+    def test_common_web_mime_types_kept(self):
+        for mime in ("image/gif", "font/woff", "application/wasm", "text/event-stream"):
+            with self.subTest(mime=mime):
+                self.raw["log"]["entries"][0]["response"]["content"]["mimeType"] = mime
+                entry = sanitize(self.raw)[0]["log"]["entries"][0]
+                self.assertEqual(entry["response"]["content"]["mimeType"], mime)
 
     def test_mime_parameters_removed(self):
         self.raw["log"]["entries"][0]["response"]["content"]["mimeType"] = (
@@ -136,13 +157,21 @@ class SanitizerTests(unittest.TestCase):
         self.assertEqual(stats["unknown_response_sizes"], 1)
         self.assertEqual(stats["p95_ms"], 1680)
 
+    def test_summary_shape_of_traffic(self):
+        stats = summary(sanitize(self.raw)[0])
+        self.assertEqual(stats["status_classes"], {"2xx": 3, "5xx": 2, "none": 1})
+        self.assertEqual(stats["origins"], 2)
+        self.assertEqual(stats["endpoints"], 5)
+        self.assertEqual(stats["p50_ms"], 240)
+        self.assertEqual(stats["max_ms"], 1680)
+        # the 504 starts at 460 ms and finishes after every other request
+        self.assertEqual(stats["span_ms"], 460 + 1680)
+
     def test_audit_counts_actual_structures(self):
         _, audit = sanitize(self.raw)
         self.assertEqual(
             audit["removed"],
-            dict(
-                headers=12, cookies=12, query_parameters=12, request_bodies=12, response_bodies=12
-            ),
+            dict(headers=6, cookies=6, query_parameters=6, request_bodies=6, response_bodies=6),
         )
 
     def test_html_does_not_include_payload_markup(self):
@@ -202,6 +231,21 @@ class SanitizerTests(unittest.TestCase):
                 with self.assertRaises(HarError):
                     sanitize(self.raw)
 
+    def test_timestamp_formats_from_different_producers(self):
+        for stamp in (
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00.0000000Z",
+            "2026-01-01T01:00:00.0+01:00",
+            "2026-01-01T01:00:00+0100",
+            "2025-12-31T19:00:00.000-05:00",
+        ):
+            with self.subTest(stamp=stamp):
+                self.raw["log"]["entries"][0]["startedDateTime"] = stamp
+                clean, _ = sanitize(self.raw)
+                self.assertEqual(
+                    clean["log"]["entries"][1]["startedDateTime"], "2000-01-01T00:00:00.115Z"
+                )
+
     def test_invalid_urls_do_not_echo_values(self):
         for url in (
             "data:SECRET",
@@ -216,6 +260,30 @@ class SanitizerTests(unittest.TestCase):
                 with self.assertRaises(HarError) as caught:
                     sanitize(self.raw)
                 self.assertNotIn("SECRET", str(caught.exception))
+
+    def test_unsupported_scheme_fails_by_default(self):
+        self.raw["log"]["entries"][0]["request"]["url"] = "data:image/png;base64,SECRET"
+        with self.assertRaises(UnsupportedScheme):
+            sanitize(self.raw)
+
+    def test_skip_unsupported_drops_and_counts_entries(self):
+        entries = self.raw["log"]["entries"]
+        entries[0]["request"]["url"] = "data:image/png;base64,SECRET"
+        entries[1]["request"]["url"] = "chrome-extension://SECRET/x.js"
+        clean, audit = sanitize(self.raw, skip_unsupported=True)
+        self.assertEqual(audit["skipped_entries"], 2)
+        self.assertEqual(audit["requests"], 4)
+        self.assertNotIn("SECRET", json.dumps(clean))
+        # times are rebased to the first entry that was kept
+        self.assertEqual(clean["log"]["entries"][0]["startedDateTime"], "2000-01-01T00:00:00.000Z")
+        self.assertEqual(
+            clean["log"]["entries"][0]["request"]["url"], "https://host-001.invalid/path-001"
+        )
+
+    def test_skip_unsupported_still_rejects_malformed_http_urls(self):
+        self.raw["log"]["entries"][0]["request"]["url"] = "https://[SECRET"
+        with self.assertRaises(HarError):
+            sanitize(self.raw, skip_unsupported=True)
 
     def test_missing_required_timing(self):
         del self.raw["log"]["entries"][0]["timings"]["wait"]
@@ -242,7 +310,7 @@ class SanitizerTests(unittest.TestCase):
         for index in range(100):
             raw = capture()
             canary = f"PRIVATE_CANARY_{index:04d}"
-            raw["log"]["entries"][index % 12][f"_custom_{index}"] = {
+            raw["log"]["entries"][index % 6][f"_custom_{index}"] = {
                 "text": canary,
                 "deep": [{"secret": [canary]}],
             }
