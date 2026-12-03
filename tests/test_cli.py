@@ -1,4 +1,5 @@
 import contextlib
+import gzip
 import io
 import json
 import tempfile
@@ -98,6 +99,22 @@ class CliTests(unittest.TestCase):
     def test_utf8_bom_accepted(self):
         self.source.write_bytes(b"\xef\xbb\xbf" + json.dumps(capture()).encode())
         self.assertEqual(len(load(self.source)["log"]["entries"]), 6)
+
+    def test_gzip_input(self):
+        compressed = self.root / "source.har.gz"
+        compressed.write_bytes(gzip.compress(self.source.read_bytes()))
+        self.assertEqual(load(compressed), load(self.source))
+
+    def test_truncated_gzip_rejected(self):
+        self.source.write_bytes(gzip.compress(self.source.read_bytes())[:-20])
+        with self.assertRaises(HarError):
+            load(self.source)
+
+    def test_gzip_size_limit_applies_to_decompressed_data(self):
+        self.source.write_bytes(gzip.compress(b" " * 1000))
+        with patch("harsieve.io.MAX_BYTES", 100), self.assertRaises(HarError) as caught:
+            load(self.source)
+        self.assertIn("limit", str(caught.exception))
 
     def test_invalid_utf8_rejected(self):
         self.source.write_bytes(b"\xff")

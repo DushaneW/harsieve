@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import zlib
 from pathlib import Path
 
 from .core import HarError
@@ -24,11 +25,25 @@ def _constant(_value: str) -> None:
     raise HarError("non-finite JSON numbers are not supported")
 
 
+def _gunzip(data: bytes) -> bytes:
+    """Decompress one gzip member, stopping at the size limit instead of exhausting memory."""
+    inflater = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+    try:
+        result = inflater.decompress(data, MAX_BYTES + 1)
+    except zlib.error as exc:
+        raise HarError("input is not a valid gzip file") from exc
+    if len(result) <= MAX_BYTES and not inflater.eof:
+        raise HarError("input is not a valid gzip file")
+    return result
+
+
 def load(path: Path) -> object:
-    """Read at most 64 MiB + one byte, reject ambiguous JSON without echoing it."""
+    """Read at most 64 MiB, gzip or plain, and reject ambiguous JSON without echoing it."""
     try:
         with path.open("rb") as stream:
             data = stream.read(MAX_BYTES + 1)
+        if data[:2] == b"\x1f\x8b":
+            data = _gunzip(data)
         if len(data) > MAX_BYTES:
             raise HarError("input exceeds the 64 MiB limit")
         document = json.loads(

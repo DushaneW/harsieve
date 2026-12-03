@@ -46,6 +46,8 @@ harsieve summary capture.har
 harsieve clean capture.har -o bundle --fail-on-http-errors
 ~~~
 
+The input can also be gzip-compressed, e.g. `capture.har.gz`.
+
 Exit codes: 0 success, 1 the HTTP-error gate failed (bundle still written),
 2 usage, input or I/O error. Status 0 means the browser recorded no response;
 it is counted separately and does not trip the gate.

@@ -1,5 +1,11 @@
 # CLI reference
 
+## Input
+
+Every command reads one HAR 1.2 file, either plain JSON or gzip-compressed
+(detected from the content, not the file name). The limit is 64 MiB after
+decompression.
+
 ## clean
 
 ~~~sh
