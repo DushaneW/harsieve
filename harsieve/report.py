@@ -112,8 +112,8 @@ def render(clean: dict, audit: dict) -> str:
 <section class="hero">
   <div class="hero-copy">
     <p class="eyebrow">CAPTURE ANALYSIS</p>
-    <h1>Network activity,<br><span>without the private data.</span></h1>
-    <p class="intro">A metadata-only projection of the capture. Timing, status codes and endpoint relationships remain useful for debugging while original addresses, headers and payloads are removed.</p>
+    <h1>Capture overview</h1>
+    <p class="intro">Hosts and paths are replaced by aliases. Headers, cookies, query strings and bodies were removed; timings, sizes and status codes are as recorded.</p>
   </div>
   <aside class="hero-note">
     <span class="check">✓</span>
@@ -141,8 +141,8 @@ def render(clean: dict, audit: dict) -> str:
   <p id="empty" {"hidden" if entries else ""}>No requests match this view.</p>
 </section>
 <section class="policy">
-  <div><p class="eyebrow">02 / PRIVACY</p><h2>What survived the sieve</h2><ul>{policy}</ul></div>
+  <div><p class="eyebrow">02 / PRIVACY</p><h2>What was removed</h2><ul>{policy}</ul></div>
   <aside><strong>Pseudonymized ≠ anonymous.</strong><p>Timing, sizes, status codes and traffic shape can reveal activity. Review before sharing. Header and body debugging requires the original capture, kept locally.</p><p>Status 0 means no recorded HTTP response. Unknown sizes are excluded from the byte total. SSL timing overlaps connect timing and is not added again.</p></aside>
 </section>
-<footer>HARSieve {html.escape(audit["tool_version"])} <span>Local processing · No telemetry</span></footer>
+<footer>HARSieve {html.escape(audit["tool_version"])} <span>{html.escape(audit["profile"])}</span></footer>
 </main><script>{js}</script></body></html>"""
