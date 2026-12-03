@@ -49,6 +49,13 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["requests"], 6)
 
+    def test_summary_from_stdin(self):
+        stdin = io.TextIOWrapper(io.BytesIO(gzip.compress(self.source.read_bytes())))
+        with patch("sys.stdin", stdin):
+            code, out, err = self.run_cli(["summary", "-"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["requests"], 6)
+
     def test_fail_on_http_errors_writes_bundle(self):
         output = self.root / "bundle"
         code, _, _ = self.run_cli(

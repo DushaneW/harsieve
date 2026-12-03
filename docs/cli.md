@@ -4,7 +4,11 @@
 
 Every command reads one HAR 1.2 file, either plain JSON or gzip-compressed
 (detected from the content, not the file name). The limit is 64 MiB after
-decompression.
+decompression. Pass `-` instead of a file name to read standard input:
+
+~~~sh
+zcat capture.har.gz | harsieve summary -
+~~~
 
 ## clean
 

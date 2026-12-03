@@ -22,7 +22,7 @@ def parser() -> argparse.ArgumentParser:
     clean = commands.add_parser(
         "clean", help="create a new sanitized bundle from a HAR 1.2 capture"
     )
-    clean.add_argument("input", type=Path)
+    clean.add_argument("input", type=Path, help="HAR file, optionally gzipped; - for stdin")
     clean.add_argument(
         "-o", "--output", required=True, type=Path, help="new output directory; never overwritten"
     )
@@ -32,7 +32,7 @@ def parser() -> argparse.ArgumentParser:
         help="write bundle, then exit 1 on HTTP 400–599",
     )
     inspect = commands.add_parser("summary", help="print aggregate JSON; no original strings")
-    inspect.add_argument("input", type=Path)
+    inspect.add_argument("input", type=Path, help="HAR file, optionally gzipped; - for stdin")
     return root
 
 

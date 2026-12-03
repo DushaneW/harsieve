@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import zlib
 from pathlib import Path
 
@@ -37,11 +38,20 @@ def _gunzip(data: bytes) -> bytes:
     return result
 
 
+def _read(path: Path) -> bytes:
+    if str(path) == "-":
+        return sys.stdin.buffer.read(MAX_BYTES + 1)
+    with path.open("rb") as stream:
+        return stream.read(MAX_BYTES + 1)
+
+
 def load(path: Path) -> object:
-    """Read at most 64 MiB, gzip or plain, and reject ambiguous JSON without echoing it."""
+    """Read at most 64 MiB, gzip or plain, and reject ambiguous JSON without echoing it.
+
+    A path of "-" reads standard input.
+    """
     try:
-        with path.open("rb") as stream:
-            data = stream.read(MAX_BYTES + 1)
+        data = _read(path)
         if data[:2] == b"\x1f\x8b":
             data = _gunzip(data)
         if len(data) > MAX_BYTES:
