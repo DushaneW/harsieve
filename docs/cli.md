@@ -28,9 +28,20 @@ HTTP status is 400–599. Status 0 is shown separately, not treated as an HTTP e
 harsieve summary INPUT.har
 ~~~
 
-Prints JSON containing request count, HTTP errors, no-response count, nearest-rank
-p95 duration, sum of known response body bytes and count of unknown body sizes.
-Uses the same validation and projection pipeline; outputs no original strings.
+Prints aggregate JSON computed from the sanitized capture, so it contains no
+original strings:
+
+| Key | Meaning |
+| --- | --- |
+| `requests` | Number of entries |
+| `http_errors` | Responses with status 400-599 |
+| `no_response` | Entries with status 0 |
+| `status_classes` | Counts per `2xx`, `3xx`, ... and `none` for status 0 |
+| `origins`, `endpoints` | Distinct origins and distinct origin+path pairs |
+| `p50_ms`, `p95_ms`, `max_ms` | Request durations; percentiles use nearest rank |
+| `span_ms` | From the first request start to the last request end |
+| `known_response_bytes` | Sum of response body sizes that were recorded |
+| `unknown_response_sizes` | Responses whose body size is -1 |
 
 ## Exit codes
 

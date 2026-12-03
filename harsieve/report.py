@@ -4,21 +4,52 @@ from __future__ import annotations
 
 import html
 import math
+from collections import Counter
 from datetime import datetime
 from importlib.resources import files
+from urllib.parse import urlsplit
 
 from .core import EPOCH
+
+
+def _percentile(ordered: list[float], fraction: float) -> float:
+    """Nearest-rank percentile of an ascending list; 0 when empty."""
+    return ordered[max(0, math.ceil(len(ordered) * fraction) - 1)] if ordered else 0
+
+
+def _offsets(entries: list[dict]) -> list[float]:
+    """Start of each entry in ms after the rebased capture start."""
+    return [
+        (
+            datetime.fromisoformat(e["startedDateTime"].replace("Z", "+00:00")) - EPOCH
+        ).total_seconds()
+        * 1000
+        for e in entries
+    ]
 
 
 def summary(clean: dict) -> dict:
     entries = clean["log"]["entries"]
     durations = sorted(entry["time"] for entry in entries)
-    p95 = durations[max(0, math.ceil(len(durations) * 0.95) - 1)] if durations else 0
+    statuses = Counter(
+        f"{e['response']['status'] // 100}xx" if e["response"]["status"] else "none"
+        for e in entries
+    )
+    urls = [e["request"]["url"] for e in entries]
     return {
         "requests": len(entries),
         "http_errors": sum(e["response"]["status"] >= 400 for e in entries),
         "no_response": sum(e["response"]["status"] == 0 for e in entries),
-        "p95_ms": p95,
+        "status_classes": dict(sorted(statuses.items())),
+        "origins": len({urlsplit(url).netloc for url in urls}),
+        "endpoints": len(set(urls)),
+        "p50_ms": _percentile(durations, 0.5),
+        "p95_ms": _percentile(durations, 0.95),
+        "max_ms": durations[-1] if durations else 0,
+        "span_ms": max(
+            (start + e["time"] for start, e in zip(_offsets(entries), entries, strict=True)),
+            default=0,
+        ),
         "known_response_bytes": sum(max(0, e["response"]["bodySize"]) for e in entries),
         "unknown_response_sizes": sum(e["response"]["bodySize"] < 0 for e in entries),
     }
@@ -28,14 +59,8 @@ def render(clean: dict, audit: dict) -> str:
     """Internal renderer; accepts sanitize() output, never an original HAR."""
     entries = clean["log"]["entries"]
     stats = summary(clean)
-    offsets = []
-    for entry in entries:
-        stamp = datetime.fromisoformat(entry["startedDateTime"].replace("Z", "+00:00"))
-        offsets.append((stamp - EPOCH).total_seconds() * 1000)
-    span = (
-        max((offset + e["time"] for offset, e in zip(offsets, entries, strict=True)), default=1)
-        or 1
-    )
+    offsets = _offsets(entries)
+    span = stats["span_ms"] or 1
 
     rows = []
     for index, (entry, offset) in enumerate(zip(entries, offsets, strict=True), 1):
@@ -104,7 +129,7 @@ def render(clean: dict, audit: dict) -> str:
 <section class="network">
   <div class="section-title">
     <div><p class="eyebrow">01 / REQUESTS</p><h2>Request waterfall</h2></div>
-    <span class="capture-span">{span:,.1f} ms span</span>
+    <span class="capture-span">{stats["span_ms"]:,.1f} ms span</span>
   </div>
   <div class="toolbar">
     <label class="search-label">Filter endpoints <input id="search" type="search" placeholder="host-001, POST…" autocomplete="off"></label>

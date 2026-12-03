@@ -157,6 +157,16 @@ class SanitizerTests(unittest.TestCase):
         self.assertEqual(stats["unknown_response_sizes"], 1)
         self.assertEqual(stats["p95_ms"], 1680)
 
+    def test_summary_shape_of_traffic(self):
+        stats = summary(sanitize(self.raw)[0])
+        self.assertEqual(stats["status_classes"], {"2xx": 3, "5xx": 2, "none": 1})
+        self.assertEqual(stats["origins"], 2)
+        self.assertEqual(stats["endpoints"], 5)
+        self.assertEqual(stats["p50_ms"], 240)
+        self.assertEqual(stats["max_ms"], 1680)
+        # the 504 starts at 460 ms and finishes after every other request
+        self.assertEqual(stats["span_ms"], 460 + 1680)
+
     def test_audit_counts_actual_structures(self):
         _, audit = sanitize(self.raw)
         self.assertEqual(
