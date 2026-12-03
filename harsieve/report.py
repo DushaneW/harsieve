@@ -7,6 +7,8 @@ import math
 from datetime import datetime
 from importlib.resources import files
 
+from .core import EPOCH
+
 
 def summary(clean: dict) -> dict:
     entries = clean["log"]["entries"]
@@ -27,10 +29,9 @@ def render(clean: dict, audit: dict) -> str:
     entries = clean["log"]["entries"]
     stats = summary(clean)
     offsets = []
-    base = datetime.fromisoformat("2000-01-01T00:00:00+00:00")
     for entry in entries:
         stamp = datetime.fromisoformat(entry["startedDateTime"].replace("Z", "+00:00"))
-        offsets.append((stamp - base).total_seconds() * 1000)
+        offsets.append((stamp - EPOCH).total_seconds() * 1000)
     span = (
         max((offset + e["time"] for offset, e in zip(offsets, entries, strict=True)), default=1)
         or 1
