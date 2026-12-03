@@ -92,6 +92,11 @@ def _url(value: object) -> tuple[str, str, str]:
         raise HarError("only absolute HTTP(S) and WS(S) request URLs are supported") from exc
 
 
+def _version(side: dict) -> str:
+    candidate = side.get("httpVersion")
+    return candidate if isinstance(candidate, str) and candidate in VERSIONS else "HTTP/1.1"
+
+
 def _listed_length(value: object) -> int:
     return len(value) if isinstance(value, list) else 0
 
@@ -157,10 +162,6 @@ def sanitize(document: object) -> tuple[dict, dict]:
         counts["request_bodies"] += int("postData" in request)
         counts["response_bodies"] += int("text" in content)
 
-        def version(side: dict) -> str:
-            candidate = side.get("httpVersion")
-            return candidate if isinstance(candidate, str) and candidate in VERSIONS else "HTTP/1.1"
-
         clean.append(
             {
                 "startedDateTime": (EPOCH + timedelta(milliseconds=offset))
@@ -170,7 +171,7 @@ def sanitize(document: object) -> tuple[dict, dict]:
                 "request": {
                     "method": safe_method,
                     "url": safe_url,
-                    "httpVersion": version(request),
+                    "httpVersion": _version(request),
                     "cookies": [],
                     "headers": [],
                     "queryString": [],
@@ -180,7 +181,7 @@ def sanitize(document: object) -> tuple[dict, dict]:
                 "response": {
                     "status": status,
                     "statusText": "",
-                    "httpVersion": version(response),
+                    "httpVersion": _version(response),
                     "cookies": [],
                     "headers": [],
                     "redirectURL": "",
