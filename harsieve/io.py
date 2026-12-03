@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from .core import HarError
@@ -58,8 +59,6 @@ def write_bundle(destination: Path, files: dict[str, str]) -> None:
     files created by this function. A process/power interruption can still leave
     a partial directory; no transactional filesystem guarantee is claimed.
     """
-    import os
-
     if any(Path(name).name != name or name in {"", ".", ".."} for name in files):
         raise HarError("bundle file names must be plain names")
     try:
