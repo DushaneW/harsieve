@@ -13,7 +13,7 @@ zcat capture.har.gz | harsieve summary -
 ## clean
 
 ~~~sh
-harsieve clean INPUT.har -o NEW_DIRECTORY [--fail-on-http-errors]
+harsieve clean INPUT.har -o NEW_DIRECTORY [--fail-on-http-errors] [--skip-unsupported-urls]
 ~~~
 
 Creates capture.har, audit.json and report.html. The parent directory must exist;
@@ -21,6 +21,12 @@ the destination must not exist, even if it is empty. Input is never modified.
 
 With the optional gate, a successful write is followed by exit 1 if any recorded
 HTTP status is 400–599. Status 0 is shown separately, not treated as an HTTP error.
+
+Browsers also record `data:`, `blob:` and extension URLs. By default any URL
+that is not http, https, ws or wss fails the run. With `--skip-unsupported-urls`
+those entries are dropped and counted as `skipped_entries` in audit.json; the
+remaining timestamps are rebased to the first kept entry. `summary` accepts the
+same flag.
 
 ## summary
 

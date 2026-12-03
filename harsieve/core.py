@@ -68,6 +68,10 @@ class HarError(ValueError):
     """An input is unsupported or invalid; messages never include raw values."""
 
 
+class UnsupportedScheme(HarError):
+    """A request URL uses a scheme such as data: or blob: that has no origin to alias."""
+
+
 def _object(value: object, label: str) -> dict:
     if not isinstance(value, dict):
         raise HarError(f"{label} must be an object")
@@ -112,7 +116,12 @@ def _url(value: object) -> tuple[str, str, str]:
         raise HarError("request URL contains control characters")
     try:
         parsed = urlsplit(value)
-        if parsed.scheme not in {"http", "https", "ws", "wss"} or not parsed.hostname:
+    except ValueError as exc:
+        raise HarError("only absolute HTTP(S) and WS(S) request URLs are supported") from exc
+    if parsed.scheme and parsed.scheme not in {"http", "https", "ws", "wss"}:
+        raise UnsupportedScheme("only HTTP(S) and WS(S) request URLs are supported")
+    try:
+        if not parsed.scheme or not parsed.hostname:
             raise ValueError
         port = parsed.port
         if port is None:
@@ -134,12 +143,14 @@ def _listed_length(value: object) -> int:
     return len(value) if isinstance(value, list) else 0
 
 
-def sanitize(document: object) -> tuple[dict, dict]:
+def sanitize(document: object, *, skip_unsupported: bool = False) -> tuple[dict, dict]:
     """Return a fresh privacy-profile HAR and aggregate audit; never mutate input.
 
     Every free-form field is removed or converted to a closed vocabulary. Origin
     and complete path aliases preserve equality within this capture only. Timing,
     sizes, status codes, methods and traffic shape remain observable metadata.
+    With skip_unsupported, entries whose URL scheme is not HTTP(S)/WS(S) are
+    dropped and counted instead of failing the whole capture.
     """
     root = _object(document, "HAR")
     log = _object(root.get("log"), "log")
@@ -149,20 +160,28 @@ def sanitize(document: object) -> tuple[dict, dict]:
     if not isinstance(entries, list) or len(entries) > MAX_ENTRIES:
         raise HarError("entries must be an array of at most 100000 requests")
     validated = []
+    skipped = 0
     for item in entries:
         entry = _object(item, "entry")
-        validated.append((entry, _stamp(entry.get("startedDateTime"))))
-    first = min((stamp for _, stamp in validated), default=EPOCH)
+        stamp = _stamp(entry.get("startedDateTime"))
+        request = _object(entry.get("request"), "request")
+        try:
+            url = _url(request.get("url"))
+        except UnsupportedScheme:
+            if not skip_unsupported:
+                raise
+            skipped += 1
+            continue
+        validated.append((entry, request, stamp, url))
+    first = min((stamp for _, _, stamp, _ in validated), default=EPOCH)
     origins: dict[str, int] = {}
     paths: dict[tuple[str, str], int] = {}
     counts = dict(headers=0, cookies=0, query_parameters=0, request_bodies=0, response_bodies=0)
     clean = []
-    for entry, stamp in validated:
-        request = _object(entry.get("request"), "request")
+    for entry, request, stamp, (scheme, origin, path) in validated:
         response = _object(entry.get("response"), "response")
         content = _object(response.get("content"), "content")
         timings = _object(entry.get("timings"), "timings")
-        scheme, origin, path = _url(request.get("url"))
         origins.setdefault(origin, len(origins) + 1)
         paths.setdefault((origin, path), len(paths) + 1)
         safe_url = f"{scheme}://host-{origins[origin]:03d}.invalid/path-{paths[origin, path]:03d}"
@@ -240,6 +259,7 @@ def sanitize(document: object) -> tuple[dict, dict]:
         "profile": "metadata-only-v1",
         "tool_version": __version__,
         "requests": len(clean),
+        "skipped_entries": skipped,
         "origins_aliased": len(origins),
         "paths_aliased": len(paths),
         "removed": counts,

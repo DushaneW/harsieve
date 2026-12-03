@@ -45,7 +45,9 @@ the bundle against the recipient and your data-sharing policy.
 
 - No independent security audit or general guarantee of secret absence.
 - HAR 1.2 only. This is a projection with targeted validation, not a complete
-  HAR schema validator. Unsupported URL schemes fail the entire operation.
+  HAR schema validator. Unsupported URL schemes fail the entire operation
+  unless --skip-unsupported-urls is given, in which case those entries are
+  dropped whole.
 - 64 MiB raw file, 100,000 entries, 64 JSON nesting levels. The program holds the
   input and derived artifacts in memory; memory use can exceed raw file size.
 - Unknown numeric sizes remain -1. Original size fields describe traffic, not
@@ -72,4 +74,6 @@ Audit counts describe recognized arrays and body fields in the input:
 header/cookie/queryString array lengths, presence of request postData and response
 content.text. A URL query not repeated in queryString is still removed but is
 not included in that counter. Unknown extension removal is policy, not an exact
-count of all dropped properties.
+count of all dropped properties. Entries dropped by --skip-unsupported-urls are
+counted in skipped_entries only; their headers and bodies are not added to the
+removal counters.

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .core import HarError, sanitize
+from .core import HarError, UnsupportedScheme, sanitize
 from .io import load, write_bundle
 from .report import render, summary
 
@@ -34,6 +34,12 @@ def parser() -> argparse.ArgumentParser:
     inspect = commands.add_parser("summary", help="print aggregate JSON; no original strings")
     inspect.add_argument("input", type=Path, help="HAR file, optionally gzipped; - for stdin")
     inspect.add_argument("--format", choices=("json", "text"), default="json")
+    for command in (clean, inspect):
+        command.add_argument(
+            "--skip-unsupported-urls",
+            action="store_true",
+            help="drop entries whose URL is not http(s) or ws(s), e.g. data: or blob:",
+        )
     return root
 
 
@@ -54,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
         document = load(args.input)
-        clean, audit = sanitize(document)
+        clean, audit = sanitize(document, skip_unsupported=args.skip_unsupported_urls)
         stats = summary(clean)
         if args.command == "summary" and args.format == "text":
             print(_text(stats))
@@ -70,6 +76,8 @@ def main(argv: list[str] | None = None) -> int:
                 },
             )
             print(f"HARSieve · {stats['requests']} requests · {stats['http_errors']} HTTP errors")
+            if audit["skipped_entries"]:
+                print(f"Skipped {audit['skipped_entries']} entries with unsupported URL schemes.")
             print("Created capture.har, audit.json and report.html in the requested directory.")
             print(
                 "Original addresses and payloads removed. Review retained metadata before sharing."
@@ -79,6 +87,8 @@ def main(argv: list[str] | None = None) -> int:
         message = (
             str(exc) if isinstance(exc, HarError) else "input exceeds supported structural limits"
         )
+        if isinstance(exc, UnsupportedScheme):
+            message += "; pass --skip-unsupported-urls to drop those entries"
         print(f"harsieve: {message}", file=sys.stderr)
         return 2
     except BrokenPipeError:

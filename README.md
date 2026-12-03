@@ -76,7 +76,8 @@ exact rules and limits.
 
 ## Limits
 
-- HAR 1.2 only. A request URL that is not http, https, ws or wss fails the run.
+- HAR 1.2 only. A request URL that is not http, https, ws or wss fails the run
+  unless `--skip-unsupported-urls` is given, which drops those entries.
 - Input is capped at 64 MiB, 100,000 entries and 64 levels of JSON nesting.
 - Duplicate JSON keys and `NaN`/`Infinity` are rejected rather than guessed at.
 - The report renders every row, so very large captures are slow to open.

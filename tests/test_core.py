@@ -4,7 +4,7 @@ import unittest
 
 from fixtures import capture
 
-from harsieve.core import HarError, sanitize
+from harsieve.core import HarError, UnsupportedScheme, sanitize
 from harsieve.report import render, summary
 
 
@@ -260,6 +260,30 @@ class SanitizerTests(unittest.TestCase):
                 with self.assertRaises(HarError) as caught:
                     sanitize(self.raw)
                 self.assertNotIn("SECRET", str(caught.exception))
+
+    def test_unsupported_scheme_fails_by_default(self):
+        self.raw["log"]["entries"][0]["request"]["url"] = "data:image/png;base64,SECRET"
+        with self.assertRaises(UnsupportedScheme):
+            sanitize(self.raw)
+
+    def test_skip_unsupported_drops_and_counts_entries(self):
+        entries = self.raw["log"]["entries"]
+        entries[0]["request"]["url"] = "data:image/png;base64,SECRET"
+        entries[1]["request"]["url"] = "chrome-extension://SECRET/x.js"
+        clean, audit = sanitize(self.raw, skip_unsupported=True)
+        self.assertEqual(audit["skipped_entries"], 2)
+        self.assertEqual(audit["requests"], 4)
+        self.assertNotIn("SECRET", json.dumps(clean))
+        # times are rebased to the first entry that was kept
+        self.assertEqual(clean["log"]["entries"][0]["startedDateTime"], "2000-01-01T00:00:00.000Z")
+        self.assertEqual(
+            clean["log"]["entries"][0]["request"]["url"], "https://host-001.invalid/path-001"
+        )
+
+    def test_skip_unsupported_still_rejects_malformed_http_urls(self):
+        self.raw["log"]["entries"][0]["request"]["url"] = "https://[SECRET"
+        with self.assertRaises(HarError):
+            sanitize(self.raw, skip_unsupported=True)
 
     def test_missing_required_timing(self):
         del self.raw["log"]["entries"][0]["timings"]["wait"]

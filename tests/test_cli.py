@@ -63,6 +63,18 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["requests"], 6)
 
+    def test_unsupported_scheme_error_names_the_flag(self):
+        raw = capture()
+        raw["log"]["entries"][0]["request"]["url"] = "blob:https://SECRET.example/1"
+        self.source.write_text(json.dumps(raw))
+        code, out, err = self.run_cli(["summary", str(self.source)])
+        self.assertEqual(code, 2)
+        self.assertIn("--skip-unsupported-urls", err)
+        self.assertNotIn("SECRET", out + err)
+        code, out, err = self.run_cli(["summary", str(self.source), "--skip-unsupported-urls"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["requests"], 5)
+
     def test_fail_on_http_errors_writes_bundle(self):
         output = self.root / "bundle"
         code, _, _ = self.run_cli(
