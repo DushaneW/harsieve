@@ -128,6 +128,13 @@ class SanitizerTests(unittest.TestCase):
                 entry = sanitize(self.raw)[0]["log"]["entries"][0]
                 self.assertEqual(entry["request"]["httpVersion"], expected)
 
+    def test_common_web_mime_types_kept(self):
+        for mime in ("image/gif", "font/woff", "application/wasm", "text/event-stream"):
+            with self.subTest(mime=mime):
+                self.raw["log"]["entries"][0]["response"]["content"]["mimeType"] = mime
+                entry = sanitize(self.raw)[0]["log"]["entries"][0]
+                self.assertEqual(entry["response"]["content"]["mimeType"], mime)
+
     def test_mime_parameters_removed(self):
         self.raw["log"]["entries"][0]["response"]["content"]["mimeType"] = (
             "application/json; secret=abc"
