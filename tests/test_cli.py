@@ -2,6 +2,7 @@ import contextlib
 import gzip
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -83,6 +84,15 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertTrue((output / "report.html").exists())
 
+    def test_status_zero_does_not_trip_http_error_gate(self):
+        raw = capture()
+        raw["log"]["entries"] = [e for e in raw["log"]["entries"] if e["response"]["status"] < 400]
+        self.source.write_text(json.dumps(raw))
+        code, _, err = self.run_cli(
+            ["clean", str(self.source), "-o", str(self.root / "bundle"), "--fail-on-http-errors"]
+        )
+        self.assertEqual(code, 0, err)
+
     def test_existing_directory_never_overwritten(self):
         output = self.root / "existing"
         output.mkdir()
@@ -158,8 +168,6 @@ class CliTests(unittest.TestCase):
         self.assertFalse(output.exists())
 
     def test_new_directory_permissions_posix(self):
-        import os
-
         if os.name == "nt":
             self.skipTest("POSIX permission bits")
         output = self.root / "mode"
