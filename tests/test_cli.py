@@ -6,9 +6,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from fixtures import capture
+
 from harsieve.cli import main
 from harsieve.core import HarError
-from harsieve.demo import capture
 from harsieve.io import load, write_bundle
 
 
@@ -36,7 +37,7 @@ class CliTests(unittest.TestCase):
             {p.name for p in output.iterdir()}, {"capture.har", "audit.json", "report.html"}
         )
         for p in output.iterdir():
-            self.assertNotIn("DEMO_SECRET", p.read_text(encoding="utf-8"))
+            self.assertNotIn("FIXTURE_SECRET", p.read_text(encoding="utf-8"))
         self.assertNotIn(str(self.source), out + err)
 
     def test_demo(self):
@@ -46,7 +47,7 @@ class CliTests(unittest.TestCase):
     def test_summary_json(self):
         code, out, err = self.run_cli(["summary", str(self.source)])
         self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out)["requests"], 12)
+        self.assertEqual(json.loads(out)["requests"], 6)
 
     def test_fail_on_http_errors_writes_bundle(self):
         output = self.root / "bundle"
@@ -97,7 +98,7 @@ class CliTests(unittest.TestCase):
 
     def test_utf8_bom_accepted(self):
         self.source.write_bytes(b"\xef\xbb\xbf" + json.dumps(capture()).encode())
-        self.assertEqual(len(load(self.source)["log"]["entries"]), 12)
+        self.assertEqual(len(load(self.source)["log"]["entries"]), 6)
 
     def test_invalid_utf8_rejected(self):
         self.source.write_bytes(b"\xff")

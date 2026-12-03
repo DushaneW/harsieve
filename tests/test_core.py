@@ -2,8 +2,9 @@ import copy
 import json
 import unittest
 
+from fixtures import capture
+
 from harsieve.core import HarError, sanitize
-from harsieve.demo import capture
 from harsieve.report import render, summary
 
 
@@ -11,14 +12,14 @@ class SanitizerTests(unittest.TestCase):
     def setUp(self):
         self.raw = capture()
 
-    def test_removes_every_demo_canary_from_all_outputs(self):
+    def test_removes_every_fixture_canary_from_all_outputs(self):
         clean, audit = sanitize(self.raw)
         output = json.dumps(clean) + json.dumps(audit) + render(clean, audit)
         for private in (
-            "DEMO_SECRET",
+            "FIXTURE_SECRET",
             "private.example",
             "metrics.example",
-            "private-user",
+            "dashboard",
             "192.0.2.42",
             "2026-01-01",
         ):
@@ -67,7 +68,7 @@ class SanitizerTests(unittest.TestCase):
     def test_aliases_preserve_endpoint_equality(self):
         clean, _ = sanitize(self.raw)
         urls = [e["request"]["url"] for e in clean["log"]["entries"]]
-        self.assertEqual(urls[4], urls[5])
+        self.assertEqual(urls[2], urls[3])
         self.assertNotEqual(urls[0], urls[1])
 
     def test_origin_aliases_distinguish_ports_and_schemes(self):
@@ -100,7 +101,7 @@ class SanitizerTests(unittest.TestCase):
         clean, _ = sanitize(self.raw)
         stamps = [e["startedDateTime"] for e in clean["log"]["entries"]]
         self.assertTrue(stamps[-1].startswith("2000-01-01T00:00:00.000"))
-        self.assertTrue(stamps[0].startswith("2000-01-01T00:00:01.265"))
+        self.assertTrue(stamps[0].startswith("2000-01-01T00:00:00.575"))
 
     def test_methods_mimes_versions_use_closed_vocabulary(self):
         e = self.raw["log"]["entries"][0]
@@ -140,9 +141,7 @@ class SanitizerTests(unittest.TestCase):
         _, audit = sanitize(self.raw)
         self.assertEqual(
             audit["removed"],
-            dict(
-                headers=12, cookies=12, query_parameters=12, request_bodies=12, response_bodies=12
-            ),
+            dict(headers=6, cookies=6, query_parameters=6, request_bodies=6, response_bodies=6),
         )
 
     def test_html_does_not_include_payload_markup(self):
@@ -242,7 +241,7 @@ class SanitizerTests(unittest.TestCase):
         for index in range(100):
             raw = capture()
             canary = f"PRIVATE_CANARY_{index:04d}"
-            raw["log"]["entries"][index % 12][f"_custom_{index}"] = {
+            raw["log"]["entries"][index % 6][f"_custom_{index}"] = {
                 "text": canary,
                 "deep": [{"secret": [canary]}],
             }
