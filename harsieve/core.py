@@ -14,9 +14,17 @@ MAX_DURATION_MS = 31_536_000_000  # One year: reject pathological timing values.
 METHODS = frozenset(
     {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"}
 )
-VERSIONS = frozenset(
-    {"HTTP/1.0", "HTTP/1.1", "HTTP/2", "HTTP/2.0", "HTTP/3", "HTTP/3.0", "h2", "h3"}
-)
+# Chrome writes ALPN ids ("http/1.1", "h2"), Firefox "HTTP/2"; keys are lowercase.
+VERSIONS = {
+    "http/1.0": "HTTP/1.0",
+    "http/1.1": "HTTP/1.1",
+    "http/2": "HTTP/2",
+    "http/2.0": "HTTP/2",
+    "h2": "HTTP/2",
+    "http/3": "HTTP/3",
+    "http/3.0": "HTTP/3",
+    "h3": "HTTP/3",
+}
 MIMES = frozenset(
     {
         "text/html",
@@ -99,7 +107,9 @@ def _url(value: object) -> tuple[str, str, str]:
 
 def _version(side: dict) -> str:
     candidate = side.get("httpVersion")
-    return candidate if isinstance(candidate, str) and candidate in VERSIONS else "HTTP/1.1"
+    if not isinstance(candidate, str):
+        return "HTTP/1.1"
+    return VERSIONS.get(candidate.lower(), "HTTP/1.1")
 
 
 def _listed_length(value: object) -> int:

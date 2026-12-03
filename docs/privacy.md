@@ -26,8 +26,9 @@ same, including unsorted captures. The maximum accepted capture span and each
 duration are one year.
 
 Methods are converted to a closed standard-method list or OTHER. HTTP protocol
-strings and MIME types are also restricted to closed lists. Unknown protocol
-strings normalize to HTTP/1.1; unknown MIME types become application/octet-stream.
+strings and MIME types are also restricted to closed lists. Protocol strings are
+matched case-insensitively and written as HTTP/1.0, HTTP/1.1, HTTP/2 or HTTP/3,
+so "h2" and "HTTP/2.0" both become HTTP/2. Unknown protocol strings normalize to HTTP/1.1; unknown MIME types become application/octet-stream.
 These fallbacks intentionally lose detail and are not observations of the source.
 
 ## What remains observable

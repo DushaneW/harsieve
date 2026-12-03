@@ -115,6 +115,19 @@ class SanitizerTests(unittest.TestCase):
         self.assertEqual(out["response"]["content"]["mimeType"], "application/octet-stream")
         self.assertNotIn("SECRET", json.dumps(clean))
 
+    def test_http_versions_normalised(self):
+        for raw, expected in (
+            ("http/1.0", "HTTP/1.0"),
+            ("http/1.1", "HTTP/1.1"),
+            ("h2", "HTTP/2"),
+            ("HTTP/2.0", "HTTP/2"),
+            ("h3", "HTTP/3"),
+        ):
+            with self.subTest(raw=raw):
+                self.raw["log"]["entries"][0]["request"]["httpVersion"] = raw
+                entry = sanitize(self.raw)[0]["log"]["entries"][0]
+                self.assertEqual(entry["request"]["httpVersion"], expected)
+
     def test_mime_parameters_removed(self):
         self.raw["log"]["entries"][0]["response"]["content"]["mimeType"] = (
             "application/json; secret=abc"
