@@ -1,7 +1,7 @@
 # Privacy contract: metadata-only-v1
 
-HARSieve is a lossy diagnostic projection, not a secret detector. Its goal is to
-remove free-form capture content without relying on a list of sensitive names.
+harsieve is a lossy projection, not a secret detector. It removes free-form
+capture content without relying on a list of sensitive names.
 
 ## Transformation
 
@@ -28,8 +28,9 @@ duration are one year.
 Methods are converted to a closed standard-method list or OTHER. HTTP protocol
 strings and MIME types are also restricted to closed lists. Protocol strings are
 matched case-insensitively and written as HTTP/1.0, HTTP/1.1, HTTP/2 or HTTP/3,
-so "h2" and "HTTP/2.0" both become HTTP/2. Unknown protocol strings normalize to HTTP/1.1; unknown MIME types become application/octet-stream.
-These fallbacks intentionally lose detail and are not observations of the source.
+so "h2" and "HTTP/2.0" both become HTTP/2. Unknown protocol strings become
+HTTP/1.1 and unknown MIME types application/octet-stream, so those two values
+are placeholders, not observations of the source.
 
 ## What remains observable
 
@@ -48,8 +49,9 @@ the bundle against the recipient and your data-sharing policy.
   HAR schema validator. Unsupported URL schemes fail the entire operation
   unless --skip-unsupported-urls is given, in which case those entries are
   dropped whole.
-- 64 MiB raw file, 100,000 entries, 64 JSON nesting levels. The program holds the
-  input and derived artifacts in memory; memory use can exceed raw file size.
+- 64 MiB of JSON (after gzip decompression), 100,000 entries, 64 JSON nesting
+  levels. The program holds the input and derived artifacts in memory; memory
+  use can exceed the file size.
 - Unknown numeric sizes remain -1. Original size fields describe traffic, not
   the length of the removed bodies or rewritten headers.
 - Original timing fields are retained, including browser-specific -1
