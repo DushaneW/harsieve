@@ -69,9 +69,9 @@ def load(path: Path) -> object:
             elif isinstance(item, list):
                 stack.extend((value, depth + 1) for value in item)
         return document
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
-        if isinstance(exc, HarError):
-            raise
+    except HarError:
+        raise
+    except (ValueError, RecursionError) as exc:
         raise HarError("input must be valid, bounded-depth UTF-8 JSON") from exc
     except OSError as exc:
         raise HarError("cannot read input file; check path and permissions") from exc
