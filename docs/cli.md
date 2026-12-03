@@ -25,7 +25,7 @@ HTTP status is 400–599. Status 0 is shown separately, not treated as an HTTP e
 ## summary
 
 ~~~sh
-harsieve summary INPUT.har
+harsieve summary INPUT.har [--format json|text]
 ~~~
 
 Prints aggregate JSON computed from the sanitized capture, so it contains no
@@ -42,6 +42,8 @@ original strings:
 | `span_ms` | From the first request start to the last request end |
 | `known_response_bytes` | Sum of response body sizes that were recorded |
 | `unknown_response_sizes` | Responses whose body size is -1 |
+
+`--format text` prints the same values as aligned lines for reading in a terminal.
 
 ## Exit codes
 

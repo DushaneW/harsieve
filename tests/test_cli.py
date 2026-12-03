@@ -49,6 +49,13 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["requests"], 6)
 
+    def test_summary_text(self):
+        code, out, err = self.run_cli(["summary", str(self.source), "--format", "text"])
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        self.assertEqual(lines[0].split(), ["requests", "6"])
+        self.assertIn("status classes          2xx 3, 5xx 2, none 1", lines)
+
     def test_summary_from_stdin(self):
         stdin = io.TextIOWrapper(io.BytesIO(gzip.compress(self.source.read_bytes())))
         with patch("sys.stdin", stdin):

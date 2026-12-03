@@ -33,7 +33,21 @@ def parser() -> argparse.ArgumentParser:
     )
     inspect = commands.add_parser("summary", help="print aggregate JSON; no original strings")
     inspect.add_argument("input", type=Path, help="HAR file, optionally gzipped; - for stdin")
+    inspect.add_argument("--format", choices=("json", "text"), default="json")
     return root
+
+
+def _text(stats: dict) -> str:
+    lines = []
+    for key, value in stats.items():
+        if isinstance(value, dict):
+            value = ", ".join(f"{name} {count}" for name, count in value.items()) or "-"
+        elif isinstance(value, float):
+            value = f"{value:,.1f}"
+        else:
+            value = f"{value:,}"
+        lines.append(f"{key.replace('_', ' '):<24}{value}")
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -42,7 +56,9 @@ def main(argv: list[str] | None = None) -> int:
         document = load(args.input)
         clean, audit = sanitize(document)
         stats = summary(clean)
-        if args.command == "summary":
+        if args.command == "summary" and args.format == "text":
+            print(_text(stats))
+        elif args.command == "summary":
             print(json.dumps(stats, indent=2, allow_nan=False))
         else:
             write_bundle(
