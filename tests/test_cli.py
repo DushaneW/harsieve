@@ -75,6 +75,11 @@ class CliTests(unittest.TestCase):
         code, out, err = self.run_cli(["summary", str(self.source), "--skip-unsupported-urls"])
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["requests"], 5)
+        self.assertEqual(json.loads(out)["skipped_entries"], 1)
+        args = ["summary", str(self.source), "--skip-unsupported-urls", "--format", "text"]
+        code, out, err = self.run_cli(args)
+        self.assertEqual(code, 0, err)
+        self.assertIn("skipped entries         1", out.splitlines())
 
     def test_fail_on_http_errors_writes_bundle(self):
         output = self.root / "bundle"
